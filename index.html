@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ежедневное расписание руководителя</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111827">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  :root { --gap: 12px; --border: #e5e7eb; --muted: #6b7280; --danger: #dc2626; --accent:#111827; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; color: #111827; }
+  header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--border); padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: var(--gap); align-items: center; }
+  header .title { font-size: 18px; font-weight: 700; }
+  header .controls { display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap; }
+  button, input, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.ghost { background: transparent; }
+  main { padding: 16px; max-width: 980px; margin: 0 auto; }
+  h2 { margin: 16px 0 12px; font-size: 20px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  thead th { text-align: left; font-weight: 600; color: #374151; background: #fafafa; position: sticky; top: 64px; z-index: 5; }
+  td.time { font-weight: 700; white-space: nowrap; }
+  td.location { width: 260px; word-break: break-word; }
+  tr.high { color: var(--danger); }
+  .row-actions { opacity: 0; transition: opacity .15s ease; display: flex; gap: 6px; }
+  tr:hover .row-actions { opacity: 1; }
+  .row-actions button { padding: 4px 8px; font-size: 12px; }
+  .note { display: inline-block; margin-top: 4px; font-size: 13px; color: #374151; }
+  .footer { text-align: center; color: #6b7280; font-size: 12px; padding: 20px; }
+  dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(720px, 92vw); }
+  dialog::backdrop { background: #0006; }
+  .modal-header { padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 700; }
+  .modal-body { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal-body .full { grid-column: 1/-1; }
+  .modal-footer { padding: 12px 16px; border-top: 1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; }
+  label { font-size: 13px; color: #374151; display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  .hm { width: 56px; text-align: center; }
+  .sep { font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">Ежедневное расписание руководителя</div>
+    <div class="controls">
+      <input type="date" id="datePicker" title="Выберите дату" />
+      <button class="primary" id="addBtn">Добавить событие</button>
+      <button class="ghost" id="exportExcelBtn" title="Экспорт в Excel (.xls)">Excel</button>
+      <button class="ghost" id="exportPdfBtn" title="Печать или PDF (A4)">PDF</button>
+    </div>
+  </header>
+
+  <main>
+    <h2 id="dayTitle">Ваше расписание на —</h2>
+    <table>
+      <colgroup>
+        <col style="width:110px">
+        <col>
+        <col style="width:260px">
+        <col style="width:160px">
+      </colgroup>
+      <thead>
+        <tr><th>Время</th><th>Событие</th><th>Место</th><th>Действия</th></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="footer">PWA офлайн · Экспорт Excel/PDF · Данные в браузере</div>
+  </main>
+
+  <dialog id="eventDialog">
+    <form method="dialog" id="eventForm">
+      <div class="modal-header" id="dialogTitle">Событие</div>
+      <div class="modal-body">
+        <label>Начало
+          <div class="row">
+            <input id="f_hStart" class="hm" inputmode="numeric" maxlength="2" placeholder="ЧЧ" />
+            <span class="sep">:</span>
+            <input id="f_mStart" class="hm" inputmode="numeric" maxlength="2" placeholder="ММ" />
+          </div>
+        </label>
+        <label>Окончание
+          <div class="row">
+            <input id="f_hEnd" class="hm" inputmode="numeric" maxlength="2" placeholder="ЧЧ" />
+            <span class="sep">:</span>
+            <input id="f_mEnd" class="hm" inputmode="numeric" maxlength="2" placeholder="ММ" />
+          </div>
+        </label>
+        <label class="full">Название
+          <input id="f_title" required placeholder="Совещание" />
+        </label>
+        <label class="full">Место
+          <input id="f_location" placeholder="Переговорная A" />
+        </label>
+        <label class="full">Заметки
+          <textarea id="f_notes" rows="3" placeholder="Короткая заметка"></textarea>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" id="f_high" /> Важное событие (красным)
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelBtn">Отмена</button>
+        <button type="submit" class="primary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+<script>
+const STORAGE_KEY = 'scheduleEvents_pwa_v1';
+const DATE_KEY = 'scheduleSelectedDate_pwa_v1';
+
+let events = JSON.parse(localStorage.getItem(STORAGE_KEY))||[];
+let selectedDate = localStorage.getItem(DATE_KEY) || (function(){ const d=new Date(); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10); })();
+
+function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(events)); }
+function saveDate(){ localStorage.setItem(DATE_KEY, selectedDate); }
+
+function pad2(n){ return String(n).padStart(2,'0'); }
+function toMinutes(t){ if(!t) return 0; let a=t.split(':'); return (parseInt(a[0]||'0',10)*60)+(parseInt(a[1]||'0',10)); }
+function fromMinutes(m){ m=Math.max(0,Math.min(1439,parseInt(m,10)||0)); let h=Math.floor(m/60), mm=m%60; return pad2(h)+':'+pad2(mm); }
+function compareByStart(a,b){ return a.timeStart.localeCompare(b.timeStart); }
+function formatRuDate(ymd){ let p=ymd.split('-').map(Number); return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('ru-RU',{day:'2-digit',month:'long',year:'numeric'}); }
+
+function sanitizeHour(v){ let n=parseInt(String(v).replace(/\\D/g,''),10); if(isNaN(n)) n=0; return Math.max(0, Math.min(23, n)); }
+function sanitizeMinute(v){ let n=parseInt(String(v).replace(/\\D/g,''),10); if(isNaN(n)) n=0; return Math.max(0, Math.min(59, n)); }
+function setHM(hEl,mEl,hhmm){ if(hhmm){ let p=hhmm.split(':'); hEl.value=p[0]||''; mEl.value=p[1]||''; } else { hEl.value=''; mEl.value=''; } }
+function getHM(hEl,mEl){ let hv=hEl.value.trim(), mv=mEl.value.trim(); if(hv==='') return ''; let h=sanitizeHour(hv), m=sanitizeMinute(mv===''?'0':mv); return pad2(h)+':'+pad2(m); }
+function attachHM(hEl,mEl,onChange){
+  function digitsOnly(e){ e.target.value = e.target.value.replace(/\\D/g,'').slice(0,2); if(typeof onChange==='function') onChange(); }
+  hEl.addEventListener('input', function(e){ digitsOnly(e); if(hEl.value.length>=2){ mEl.focus(); mEl.select(); } });
+  mEl.addEventListener('input', digitsOnly);
+  hEl.addEventListener('blur', function(){ if(hEl.value!==''){ hEl.value = pad2(sanitizeHour(hEl.value)); if(typeof onChange==='function') onChange(); } });
+  mEl.addEventListener('blur', function(){ if(mEl.value!==''){ mEl.value = pad2(sanitizeMinute(mEl.value)); if(typeof onChange==='function') onChange(); } });
+}
+
+const datePicker = document.getElementById('datePicker');
+const dayTitle = document.getElementById('dayTitle');
+const tbody = document.getElementById('tbody');
+const dlg = document.getElementById('eventDialog');
+const form = document.getElementById('eventForm');
+const f_hStart = document.getElementById('f_hStart');
+const f_mStart = document.getElementById('f_mStart');
+const f_hEnd = document.getElementById('f_hEnd');
+const f_mEnd = document.getElementById('f_mEnd');
+const f_title = document.getElementById('f_title');
+const f_location = document.getElementById('f_location');
+const f_notes = document.getElementById('f_notes');
+const f_high = document.getElementById('f_high');
+
+let editingId = null;
+
+function render(){
+  dayTitle.textContent = 'Ваше расписание на ' + formatRuDate(selectedDate);
+  tbody.innerHTML='';
+  events.filter(function(ev){ return ev.date===selectedDate; }).sort(compareByStart).forEach(function(ev){
+    const tr=document.createElement('tr'); if(ev.priority==='high') tr.classList.add('high');
+    const tdTime=document.createElement('td'); tdTime.className='time'; tdTime.textContent = ev.timeEnd ? (ev.timeStart+'–'+ev.timeEnd) : ev.timeStart;
+    const tdTitle=document.createElement('td'); tdTitle.innerHTML = '<div>'+ (ev.title||'(Без названия)') +'</div>' + (ev.notes?('<div class="note">'+ev.notes+'</div>'):''); 
+    const tdLoc=document.createElement('td'); tdLoc.className='location'; tdLoc.textContent = ev.location || '';
+    const tdAct=document.createElement('td'); const wrap=document.createElement('div'); wrap.className='row-actions';
+    const eb=document.createElement('button'); eb.textContent='Править'; eb.onclick=function(){ openDialog(ev.id); };
+    const db=document.createElement('button'); db.textContent='Удалить'; db.onclick=function(){ events=events.filter(function(e){return e.id!==ev.id;}); save(); render(); };
+    wrap.append(eb,db); tdAct.appendChild(wrap);
+    tr.append(tdTime,tdTitle,tdLoc,tdAct); tbody.appendChild(tr);
+  });
+}
+
+function openDialog(id){
+  editingId = id || null;
+  document.getElementById('dialogTitle').textContent = id ? 'Редактирование события' : 'Новое событие';
+  if(id){
+    const ev=events.find(function(e){return e.id===id;});
+    setHM(f_hStart,f_mStart, ev.timeStart||''); setHM(f_hEnd,f_mEnd, ev.timeEnd||'');
+    f_title.value=ev.title||''; f_location.value=ev.location||''; f_notes.value=ev.notes||''; f_high.checked=(ev.priority==='high');
+  } else {
+    const now=new Date(); const ts=pad2(now.getHours())+':'+pad2(now.getMinutes());
+    setHM(f_hStart,f_mStart, ts);
+    setHM(f_hEnd,f_mEnd, fromMinutes(toMinutes(ts)+30));
+    f_title.value=''; f_location.value=''; f_notes.value=''; f_high.checked=false;
+  }
+  function maybeAutoEnd(){ const ts=getHM(f_hStart,f_mStart); const te=getHM(f_hEnd,f_mEnd); if(!ts) return; if(!te || toMinutes(te) <= toMinutes(ts)) setHM(f_hEnd,f_mEnd, fromMinutes(toMinutes(ts)+30)); }
+  attachHM(f_hStart,f_mStart, maybeAutoEnd);
+  attachHM(f_hEnd,f_mEnd, null);
+  dlg.showModal();
+}
+document.getElementById('cancelBtn').onclick = function(){ dlg.close(); };
+
+form.addEventListener('submit', function(e){
+  e.preventDefault();
+  const ts = getHM(f_hStart,f_mStart);
+  const te = (f_hEnd.value.trim()==='' && f_mEnd.value.trim()==='') ? '' : getHM(f_hEnd,f_mEnd);
+  if(!ts) return alert('Укажите время начала');
+  if(te && toMinutes(te) < toMinutes(ts)) return alert('Окончание должно быть ≥ началу');
+  const payload = { date: datePicker.value, timeStart: ts, timeEnd: te, title: f_title.value.trim(), location: f_location.value.trim(), notes: f_notes.value.trim(), priority: f_high.checked ? 'high' : 'normal' };
+  if(editingId){ Object.assign(events.find(function(e){return e.id===editingId;}), payload); } else { events.push(Object.assign({ id: crypto.randomUUID() }, payload)); }
+  save(); render(); dlg.close();
+});
+
+function exportExcel(){
+  const rows = events.filter(function(ev){return ev.date===datePicker.value;}).sort(compareByStart);
+  let html = '<html><head><meta charset="UTF-8"><style>body{font-family:Arial}h2{margin:0 0 8px 0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12pt}th{background:#f5f5f5;font-weight:600}td{vertical-align:top}.high{color:#dc2626;font-weight:600}</style></head><body>';
+  html += '<h2>Ваше расписание на '+ formatRuDate(datePicker.value) +'</h2>';
+  html += '<table><thead><tr><th>Время</th><th>Событие</th><th>Место</th><th>Заметки</th></tr></thead><tbody>';
+  rows.forEach(function(ev){
+    const time = ev.timeEnd ? (ev.timeStart+'–'+ev.timeEnd) : ev.timeStart;
+    function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    html += '<tr class="'+(ev.priority==='high'?'high':'')+'"><td>'+esc(time)+'</td><td>'+esc(ev.title)+'</td><td>'+esc(ev.location)+'</td><td>'+esc(ev.notes)+'</td></tr>';
+  });
+  html += '</tbody></table></body></html>';
+  const blob = new Blob([html], {type: 'application/vnd.ms-excel'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'schedule-'+datePicker.value+'.xls'; a.click();
+}
+
+function exportPDF(){
+  const rows = events.filter(function(ev){return ev.date===datePicker.value;}).sort(compareByStart);
+  function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  const titleDate = esc(new Date(datePicker.value).toLocaleDateString('ru-RU',{day:'2-digit',month:'long',year:'numeric'}));
+  var html = '';
+  html += '<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Расписание '+esc(datePicker.value)+'</title>';
+  html += '<style>body{font-family:Arial,sans-serif;color:#111;margin:0}h2{margin:0 0 12px 0;font-size:18px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px 8px;font-size:12pt;vertical-align:top}th{background:#f5f5f5;font-weight:600}.time{white-space:nowrap;font-weight:700}.high{color:#dc2626;font-weight:600}@page{size:A4 portrait;margin:15mm}</style>';
+  html += '</head><body>';
+  html += '<h2>Ваше расписание на '+titleDate+'</h2>';
+  html += '<table><thead><tr><th>Время</th><th>Событие</th><th>Место</th><th>Заметки</th></tr></thead><tbody>';
+  rows.forEach(function(ev){
+    const time = esc(ev.timeEnd ? ev.timeStart+'–'+ev.timeEnd : ev.timeStart);
+    html += '<tr'+(ev.priority==='high'?' class="high"':'')+'>';
+    html += '<td class="time">'+time+'</td><td>'+esc(ev.title||'')+'</td><td>'+esc(ev.location||'')+'</td><td>'+esc(ev.notes||'')+'</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  html += '<script>setTimeout(function(){ window.focus(); window.print(); }, 100);</' + 'script>';
+  html += '</body></html>';
+
+  var iframe = document.createElement('iframe');
+  iframe.style.position='fixed'; iframe.style.right=0; iframe.style.bottom=0; iframe.style.width='0'; iframe.style.height='0'; iframe.style.border=0;
+  document.body.appendChild(iframe);
+  iframe.onload = function(){ /* printing triggered inside iframe */ };
+  iframe.srcdoc = html;
+}
+
+document.getElementById('addBtn').onclick = function(){ openDialog(); };
+document.getElementById('exportExcelBtn').onclick = exportExcel;
+document.getElementById('exportPdfBtn').onclick = exportPDF;
+
+datePicker.value = selectedDate;
+datePicker.addEventListener('change', function(){ selectedDate = datePicker.value; saveDate(); render(); });
+render();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){
+    navigator.serviceWorker.register('./service-worker.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
